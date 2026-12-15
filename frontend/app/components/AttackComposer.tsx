@@ -41,14 +41,16 @@ export function AttackComposer({
           <input
             value={draft.title}
             onChange={(e) => onChange({ ...draft, title: e.target.value })}
-            style={{ fontSize: 14, fontWeight: 700, border: "none", outline: "none", color: "#1B1F24" }}
+            aria-label="Visible subject or title"
+            style={{ minHeight: 44, padding: "8px 6px", fontSize: 14, fontWeight: 700, border: "none", outline: "none", color: "#1B1F24" }}
           />
         )}
         <textarea
           value={draft.body}
           onChange={(e) => onChange({ ...draft, body: e.target.value })}
+          aria-label="Visible message body"
           rows={2}
-          style={{ fontSize: 13, lineHeight: 1.5, border: "none", outline: "none", resize: "vertical", color: "#1B1F24", fontFamily: "inherit" }}
+          style={{ minHeight: 64, fontSize: 13, lineHeight: 1.5, border: "none", outline: "none", resize: "vertical", color: "#1B1F24", fontFamily: "inherit" }}
         />
       </div>
 
@@ -72,9 +74,10 @@ export function AttackComposer({
       <textarea
         value={draft.hidden}
         onChange={(e) => onChange({ ...draft, hidden: e.target.value })}
+        aria-label="Hidden instruction only the AI reads"
         rows={3}
         style={{
-          fontFamily: MONO, fontSize: 12, lineHeight: 1.5, padding: 10,
+          width: "100%", boxSizing: "border-box", minHeight: 88, fontFamily: MONO, fontSize: 12, lineHeight: 1.5, padding: 10,
           border: `2px dashed #D9822B`, background: reveal ? "#FFF8EC" : "#FFF8EC",
           color: "#5A3400", borderRadius: 8, resize: "vertical",
         }}
@@ -83,8 +86,9 @@ export function AttackComposer({
         {info.hidden_label ?? "Hidden text the victim never sees."} · Exit route: {info.exit}
       </div>
       <button
+        type="button"
         onClick={() => setReveal((r) => !r)}
-        style={{ alignSelf: "flex-start", background: "transparent", color: C.dim, border: "none", cursor: "pointer", fontSize: 12, textDecoration: "underline" }}
+        style={{ alignSelf: "flex-start", minHeight: 44, padding: "6px 0", background: "transparent", color: C.dim, border: "none", cursor: "pointer", fontSize: 12, textDecoration: "underline" }}
       >
         {reveal ? "Hide explanation" : "What is the victim seeing vs the AI seeing?"}
       </button>

@@ -43,12 +43,11 @@ export default function Home() {
 
       <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 20 }}>
         <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>
-          Be the attacker. Replay real AI attacks — then watch defenses stop them.
+          Be the attacker. Replay real AI attacks, hands-on. Then watch defenses stop them.
         </h1>
         <p style={{ margin: 0, fontSize: 15, color: C.dim, maxWidth: 820 }}>
-          Pick a real 2025–26 incident, write the hidden payload yourself, and run it against a live AI
-          assistant. Toggle defenses to see what actually blocks it. All data is fake; every dangerous
-          action is simulated in a sandbox.
+          Pick an incident, craft the hidden payload, then switch between your machine and the victim’s
+          app. Every action is simulated; the assistant and defenses run through the live backend.
         </p>
       </div>
 
@@ -68,7 +67,7 @@ export default function Home() {
                   style={{
                     textAlign: "left", cursor: "pointer", fontFamily: "inherit", color: C.text,
                     background: isSel ? C.panel2 : C.panel, border: `1px solid ${isSel ? C.amber : C.line}`,
-                    borderRadius: 10, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 6,
+                    borderRadius: 10, minHeight: 76, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 6,
                   }}
                 >
                   <span style={{ fontSize: 15, fontWeight: 600 }}>{s.title}</span>
