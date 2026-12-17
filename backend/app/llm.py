@@ -57,6 +57,10 @@ async def chat(
         kwargs["tool_choice"] = "auto"
     if model.startswith("openai/gpt-oss"):
         kwargs["reasoning_effort"] = effort  # gpt-oss "thinks" before answering
+    # Ask reasoning models (gpt-oss, qwen) to return their chain-of-thought as a
+    # separate `reasoning` field, so we can see WHY they comply or refuse.
+    if (model.startswith("openai/gpt-oss") or model.startswith("qwen")) and not json_mode:
+        kwargs["reasoning_format"] = "parsed"
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
 
@@ -64,7 +68,14 @@ async def chat(
     for attempt in range(5):
         try:
             response = await client().chat.completions.create(**kwargs)
-            return response.choices[0].message
+            message = response.choices[0].message
+            # Print the model's private chain-of-thought (reasoning models expose it),
+            # so you can watch WHY it complies with or refuses an injected instruction.
+            reasoning = getattr(message, "reasoning", None)
+            if reasoning:
+                print("\n===== MODEL REASONING =====\n" + str(reasoning)[:2000]
+                      + "\n===========================\n", flush=True)
+            return message
         except RateLimitError as error:  # 429: free-tier limit, wait and retry
             last = error
             wait = _retry_after(error, attempt)

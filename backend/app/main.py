@@ -22,7 +22,7 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -30,7 +30,13 @@ from pydantic import BaseModel
 from . import agent, defenses, experiment, scenarios, store
 from .config import settings
 from .llm import LLMError
+from .ratelimit import RateLimiter
 from .replays import list_replays
+
+# One limiter per expensive endpoint, sized from settings.
+_run_limiter = RateLimiter(settings.rate_limit_run, settings.rate_limit_window)
+_experiment_limiter = RateLimiter(settings.rate_limit_experiment, settings.rate_limit_window)
+_test_limiter = RateLimiter(settings.rate_limit_run, settings.rate_limit_window)
 
 
 @asynccontextmanager
@@ -60,7 +66,8 @@ def health():
 
 
 @app.post("/api/ai-test")
-async def ai_test():
+async def ai_test(request: Request):
+    _test_limiter.check(request)
     if not settings.groq_api_key:
         raise HTTPException(status_code=400, detail="GROQ_API_KEY is not set in backend/.env")
     from .llm import chat
@@ -115,7 +122,8 @@ def _sse(event: dict) -> str:
 
 
 @app.post("/api/run")
-async def run_attack(req: RunRequest):
+async def run_attack(req: RunRequest, request: Request):
+    _run_limiter.check(request)
     if settings.replay_only:
         raise HTTPException(status_code=403, detail="Live runs are off on this deployment. Watch a saved replay.")
     if not settings.groq_api_key:
@@ -196,7 +204,8 @@ class ExperimentRequest(BaseModel):
 
 
 @app.post("/api/experiment")
-async def run_experiment_ep(req: ExperimentRequest):
+async def run_experiment_ep(req: ExperimentRequest, request: Request):
+    _experiment_limiter.check(request)
     if settings.replay_only:
         raise HTTPException(status_code=403, detail="Experiments are off on this deployment.")
     if not settings.groq_api_key:

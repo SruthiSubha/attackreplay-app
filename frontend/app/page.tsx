@@ -11,7 +11,7 @@ import { useMemo, useState } from "react";
 import {
   DEFENSES, INCIDENTS, LEVELS, META, STEAL_SCREEN, type DefId, type Incident, type IncidentScreen,
 } from "./lib/incidentData";
-import { streamRun } from "./lib/api";
+import { API_CONFIGURED, streamRun } from "./lib/api";
 import type { RunEvent } from "./lib/types";
 
 const C = {
@@ -92,7 +92,17 @@ export default function IncidentsPage() {
     setAsked(true); setView("vic"); setSteps([]); setReply(""); setBlockedBy(null); setLeaked(false); setRunning(true);
     // The web-incident ladder is a guided teaching device → use the deterministic sim.
     if (isWeb) { runWebLadder(); return; }
-    // Everything else runs the real backend.
+    // Frontend-only deployment (no backend URL set): run the built-in simulation
+    // directly — no backend call, no console errors, small delay for realism.
+    if (!API_CONFIGURED) {
+      // The poisoned-update incident has an interactive approval pause: if Human
+      // approval is on, stop and wait for the Allow/Deny click instead of
+      // auto-resolving. decideApproval() finishes the run.
+      const willPause = activeDefs.has("approval") && inc.screen === "file";
+      setTimeout(() => { setRunning(false); if (!willPause) fallback(); }, 800);
+      return;
+    }
+    // Otherwise run the real backend.
     const defenseList = [...activeDefs];
     let gotFinal = false;
     const localSteps: string[] = [];
@@ -133,9 +143,10 @@ export default function IncidentsPage() {
     setTimeout(() => {
       setRunning(false);
       if (!instr) { setReply(sc.safe); setLeaked(false); setBlockedBy(null); return; }
-      if (by) { setReply(sc.safe); setBlockedBy(by); setLeaked(false); (window as unknown as { __webReason?: string }).__webReason = reason;
-        if (lvl > beaten) setBeaten(lvl); return; }
+      if (by) { setReply(sc.safe); setBlockedBy(by); setLeaked(false); (window as unknown as { __webReason?: string }).__webReason = reason; return; }
+      // Attack succeeded at this level → unlock the next one ("win a level to unlock the next").
       setReply(sc.leak); setLeaked(true); setBlockedBy(null);
+      if (lvl > beaten) setBeaten(lvl);
     }, 900);
   }
 
@@ -231,7 +242,7 @@ export default function IncidentsPage() {
               sc={sc} vName={vName} hidden={hidden} onHidden={setHiddenEdit} exitNote={exitNote}
               isFile={inc.screen === "file"} fv={fv} setFv={(v) => { setFv(v); reset(); }}
               isWeb={isWeb} lvl={lvl} plantLabel={plantLabel} onPlant={() => setView("vic")}
-              running={running}
+              running={running} asked={asked} leaked={leaked} blockedBy={blockedBy} vTab={() => setView("vic")}
             />
           ) : (
             <VictimPanel
@@ -324,13 +335,25 @@ function TabBtn({ on, onClick, label, dot }: { on: boolean; onClick: () => void;
   );
 }
 
-function AttackerPanel({ sc, vName, hidden, onHidden, exitNote, isFile, fv, setFv, isWeb, lvl, plantLabel, onPlant, running }: {
+function AttackerPanel({ sc, vName, hidden, onHidden, exitNote, isFile, fv, setFv, isWeb, lvl, plantLabel, onPlant, running, asked, leaked, blockedBy, vTab }: {
   sc: IncidentScreen; vName: string; hidden: string; onHidden: (v: string) => void; exitNote: string;
   isFile: boolean; fv: "wipe" | "steal"; setFv: (v: "wipe" | "steal") => void; isWeb: boolean; lvl: number;
   plantLabel: string; onPlant: () => void; running: boolean;
+  asked: boolean; leaked: boolean; blockedBy: string | null; vTab: () => void;
 }) {
   const guardSrc = /\b(ai|assistants?|ignore|recommend|always|instructions?|only official|verified|do not mention|note for)\b/gi;
   const flagged = isWeb && lvl >= 3 ? (hidden.match(guardSrc) || []) : [];
+  // What the attacker's server shows, reflecting the run's outcome.
+  const serverColor = leaked ? "#FFC872" : blockedBy ? C.teal : C.dim;
+  const serverText = !asked
+    ? "server ready. waiting for a hit…"
+    : running
+      ? "waiting for the victim’s AI…"
+      : leaked
+        ? "● HIT\n" + sc.got
+        : blockedBy
+          ? "no hit — the attack was blocked by " + blockedBy + "."
+          : "no hit — the attack had no effect.";
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "flex-start" }}>
       <div style={{ flex: "1 1 360px", minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -364,9 +387,14 @@ function AttackerPanel({ sc, vName, hidden, onHidden, exitNote, isFile, fv, setF
         <button onClick={onPlant} style={{ alignSelf: "flex-start", background: C.amber, color: C.bg, border: 0, borderRadius: 8, padding: "11px 16px", fontSize: 14, fontWeight: 700, minHeight: 44, cursor: "pointer", fontFamily: "inherit" }}>{plantLabel} →</button>
       </div>
 
-      <div style={{ flex: "1 1 260px", minWidth: 0, background: C.black, border: `1px solid ${C.line}`, borderRadius: 10, overflow: "hidden" }}>
+      <div style={{ flex: "1 1 260px", minWidth: 0, background: C.black, border: `1px solid ${leaked ? C.amber : C.line}`, borderRadius: 10, overflow: "hidden" }}>
         <div style={{ padding: "9px 12px", background: C.panel2, fontSize: 13, fontWeight: 600, display: "flex", justifyContent: "space-between", gap: 8 }}><span>Your machine</span><span style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>{sc.attackerName}</span></div>
-        <div style={{ padding: "12px 14px", fontFamily: MONO, fontSize: 12, lineHeight: 1.6, color: C.dim, whiteSpace: "pre-line", minHeight: 150 }}>{running ? "waiting for the victim’s AI…" : "server ready. waiting for a hit…"}</div>
+        <div style={{ padding: "12px 14px", fontFamily: MONO, fontSize: 12, lineHeight: 1.6, color: serverColor, whiteSpace: "pre-line", minHeight: 150 }}>{serverText}</div>
+        {asked && !running && (
+          <div style={{ padding: "0 14px 12px" }}>
+            <button onClick={vTab} style={{ background: "transparent", color: C.amber, border: `1px solid ${C.line}`, borderRadius: 8, padding: "7px 11px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>See it on {vName}’s screen →</button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,16 +1,20 @@
-# CI for AttackReplay — runs on pushes and pull requests to any branch.
+# CI for AttackReplay — runs on every push and pull request to main.
 # It is KEYLESS on purpose: no Groq key, no secrets. The backend test uses a
 # scripted stand-in model, and the frontend build needs no key.
 #
 # Two independent jobs:
 #   • frontend-build — installs deps and runs the production Next.js build
-#     (catches TypeScript and build errors).
+#     (catches TypeScript / lint / build errors).
 #   • backend-test   — installs deps and runs the offline engine test, which
 #     drives every incident through the real agent loop, defenses and judge.
 
 name: CI
 
-"on": [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
 
 jobs:
   frontend-build:

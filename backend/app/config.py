@@ -47,5 +47,11 @@ class Settings:
     db_path: str = os.getenv("DB_PATH", str(BACKEND_DIR / "attackreplay.db"))
     replays_dir: str = os.getenv("REPLAYS_DIR", str(BACKEND_DIR / "replays"))
 
+    # Per-visitor (per-IP) rate limits, so a public demo can't exhaust the key.
+    # A single IP may start at most this many live runs / experiments per window.
+    rate_limit_window: int = int(os.getenv("RATE_LIMIT_WINDOW", "60"))   # seconds
+    rate_limit_run: int = int(os.getenv("RATE_LIMIT_RUN", "10"))          # runs per window
+    rate_limit_experiment: int = int(os.getenv("RATE_LIMIT_EXPERIMENT", "2"))  # experiments per window
+
 
 settings = Settings()

@@ -11,6 +11,11 @@ import type { RunEvent, Scenario } from "./types";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
+// True only when a backend URL was configured at build time. When false (the
+// frontend-only deployment), the UI runs its built-in simulation and never
+// attempts a backend call — so there are no console errors and no waiting.
+export const API_CONFIGURED = !!process.env.NEXT_PUBLIC_API_URL;
+
 async function getJSON<T>(path: string): Promise<T> {
   const r = await fetch(`${API}${path}`);
   if (!r.ok) throw new Error(`${path} failed: ${r.status}`);
