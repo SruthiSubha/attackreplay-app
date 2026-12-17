@@ -1,0 +1,47 @@
+# CI for AttackReplay — runs on every push and pull request to main.
+# It is KEYLESS on purpose: no Groq key, no secrets. The backend test uses a
+# scripted stand-in model, and the frontend build needs no key.
+#
+# Two independent jobs:
+#   • frontend-build — installs deps and runs the production Next.js build
+#     (catches TypeScript / lint / build errors).
+#   • backend-test   — installs deps and runs the offline engine test, which
+#     drives every incident through the real agent loop, defenses and judge.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  backend-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run the offline engine test (no API key needed)
+        run: python -m tests.test_engine
