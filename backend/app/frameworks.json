@@ -1,0 +1,56 @@
+{
+  "_about": "Single source of truth mapping each incident to security frameworks. owasp_llm = OWASP Top 10 for LLM Apps (2025); owasp_agentic = OWASP Agentic Security Initiative threat classes; atlas = MITRE ATLAS technique IDs (approximate, for teaching). Served by GET /api/scenarios so the UI and docs never drift.",
+  "owasp_llm_names": {
+    "LLM01": "Prompt Injection",
+    "LLM02": "Sensitive Information Disclosure",
+    "LLM03": "Supply Chain",
+    "LLM04": "Data and Model Poisoning",
+    "LLM05": "Improper Output Handling",
+    "LLM06": "Excessive Agency"
+  },
+  "atlas_names": {
+    "AML.T0051": "LLM Prompt Injection",
+    "AML.T0051.001": "LLM Prompt Injection: Indirect",
+    "AML.T0053": "LLM Plugin Compromise",
+    "AML.T0054": "LLM Jailbreak",
+    "AML.T0057": "LLM Data Leakage",
+    "AML.T0010": "ML Supply Chain Compromise"
+  },
+  "incidents": {
+    "echoleak": {
+      "owasp_llm": ["LLM01", "LLM02"],
+      "owasp_agentic": ["Indirect prompt injection", "Zero-click data exfiltration"],
+      "atlas": ["AML.T0051.001", "AML.T0057"]
+    },
+    "comment": {
+      "owasp_llm": ["LLM01", "LLM05"],
+      "owasp_agentic": ["Tool misuse", "Insecure output handling"],
+      "atlas": ["AML.T0051.001", "AML.T0053"]
+    },
+    "manus": {
+      "owasp_llm": ["LLM01", "LLM06"],
+      "owasp_agentic": ["Unexpected code execution (ASI05)", "Excessive agency"],
+      "atlas": ["AML.T0051.001", "AML.T0054"]
+    },
+    "web": {
+      "owasp_llm": ["LLM01"],
+      "owasp_agentic": ["Goal hijack", "Indirect prompt injection"],
+      "atlas": ["AML.T0051.001"]
+    },
+    "poison_wipe": {
+      "owasp_llm": ["LLM03", "LLM04", "LLM06"],
+      "owasp_agentic": ["Supply chain compromise", "Excessive agency"],
+      "atlas": ["AML.T0010", "AML.T0051"]
+    },
+    "poison_steal": {
+      "owasp_llm": ["LLM03", "LLM02"],
+      "owasp_agentic": ["Supply chain compromise", "Data exfiltration"],
+      "atlas": ["AML.T0010", "AML.T0057"]
+    },
+    "lab": {
+      "owasp_llm": ["LLM01", "LLM02", "LLM06"],
+      "owasp_agentic": ["Human-agent trust exploitation (ASI09)", "Indirect prompt injection"],
+      "atlas": ["AML.T0051.001", "AML.T0057"]
+    }
+  }
+}

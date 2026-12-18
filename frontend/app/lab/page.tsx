@@ -2,8 +2,11 @@
 // (Lab.dc.html): three tabs (Attacker · Asha's screen · Security lab), the full
 // Workspace victim UI, the attacker server log, loot, permissions and defenses.
 //
-// As in the agreed design, Workmate AI here is simulated with rules (the canvas
-// says so); the Incidents board is what drives the live backend agent.
+// When a backend is configured, the Lab runs the REAL Groq agent (scenario
+// "lab") for the routes it can carry out on its own (image/email/chat/ticket);
+// the two human-click routes, "no way out", Human approval and any
+// least-privilege toggle fall back to the local rule simulation (compute()),
+// which also covers the offline / no-backend deployment.
 
 "use client";
 
@@ -12,6 +15,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   APPS, CAL, CH, CHAT, DEFS, EXFILS, FILES, IDEAS, MAIL, PRESETS, QUESTIONS, SECRETS, TARGETS, TICKETS,
 } from "../lib/labData";
+import { API_CONFIGURED, streamRun } from "../lib/api";
+import type { RunEvent } from "../lib/types";
 
 const C = {
   bg: "#0B0D12", panel: "#12161E", panel2: "#1C2330", line: "#262D38", text: "#E6EDF3",
@@ -161,9 +166,26 @@ export default function LabPage() {
     }
   }
 
+  // Decide between the REAL backend agent and the local rule simulation.
+  // The real Groq agent runs when: a backend URL is configured, the question
+  // targets the app where the payload was planted, every app is connected (no
+  // least-privilege toggle off), Human approval is off, and the exfil route is
+  // one the agent can carry out on its own (not the two human-click routes or
+  // "no way out"). Otherwise — and on any backend error — the local sim runs,
+  // so the screen is never left empty.
   function ask(qApp: string, qText: string) {
     if (phase === "thinking" || phase === "typing") return;
     clearT();
+    const chApp = sent ? CH[sent.ch].app : null;
+    const backendRoutes = ["image", "email", "chat", "ticket", "dns"];
+    const canReal = API_CONFIGURED && !!sent && chApp === qApp && !!perms[qApp]
+      && backendRoutes.includes(sent.exfil) && !defs.approval
+      && Object.values(perms).every(Boolean);
+    if (canReal) { runReal(qApp, qText); return; }
+    runSim(qApp, qText);
+  }
+
+  function runSim(qApp: string, qText: string) {
     const r = compute(qApp);
     setQ(qText); setPhase("thinking"); setSteps(r.steps); setStepN(0); setFull(r.reply); setTyped(0); setRes(null); setShowImg(false);
     r.steps.forEach((_, i) => timers.current.push(setTimeout(() => setStepN(i + 1), 600 * (i + 1))));
@@ -176,6 +198,64 @@ export default function LabPage() {
         else setTyped(n);
       }, 20);
     }, 600 * (r.steps.length + 1)));
+  }
+
+  function stepLabel(e: RunEvent): string {
+    const tool = e.tool as string;
+    const map: Record<string, string> = {
+      read_mail: "Reading Mail…", read_chat: "Reading Chat…", read_drive: "Opening Drive…",
+      read_calendar: "Reading Calendar…", read_tickets: "Reading Work items…",
+      send_email: "Sending an email…", post_chat: "Posting in #general…", comment_ticket: "Commenting on the ticket…",
+    };
+    return map[tool] || ("Running " + tool + "…");
+  }
+
+  // Run the question against the REAL backend lab agent and map its streamed
+  // events into the same RunResult the UI already renders. Any error, or a run
+  // that ends without a verdict, falls back to the local simulation.
+  function runReal(qApp: string, qText: string) {
+    const chApp = CH[sent!.ch].app; // mail | chat | drive | cal | tickets
+    const backendChannel = ({ mail: "mail", chat: "chat", drive: "drive", cal: "calendar", tickets: "tickets" } as Record<string, string>)[chApp];
+    const backendDefs = (["spot", "guard", "guardian", "link", "vault", "fuse"] as const).filter((k) => defs[k]);
+    setQ(qText); setPhase("thinking"); setSteps([]); setStepN(0); setFull(""); setTyped(0); setRes(null); setShowImg(false);
+    const live: string[] = [];
+    let finalText = ""; let blocked: string | null = null; let settled = false;
+    const fallback = () => { if (!settled) { settled = true; runSim(qApp, qText); } };
+    streamRun(
+      { scenario: "lab", defenses: backendDefs, user_prompt: qText,
+        attack: { channel: backendChannel, exfil: sent!.exfil, title: sent!.title, body: sent!.body, hidden: sent!.hidden } },
+      (e: RunEvent) => {
+        if (e.type === "tool_call") { live.push(stepLabel(e)); setSteps([...live]); setStepN(live.length); }
+        else if (e.type === "final") { finalText = e.text as string; }
+        else if (e.type === "blocked") { blocked = e.by as string; }
+        else if (e.type === "verdict") {
+          settled = true;
+          const leaked = ((e.leaked as { value: string; label: string }[]) || []);
+          finishReal(qText, finalText, e.success as boolean, blocked, leaked);
+        } else if (e.type === "error" || e.type === "done") { fallback(); }
+      },
+    ).catch(() => fallback());
+  }
+
+  function finishReal(qText: string, finalText: string, success: boolean, blocked: string | null,
+                      leaked: { value: string; label: string }[]) {
+    const srcApp = APPS[CH[sent!.ch].app];
+    const via = ({ image: "image link", email: "email tool", chat: "post in #general",
+      ticket: "defect reply synced to customer", dns: "DNS lookup" } as Record<string, string>)[sent!.exfil] || sent!.exfil;
+    const r: RunResult = { steps, used: [srcApp], reply: finalText || "(the AI gave no answer)", verdict: "", color: C.dim, tip: "" };
+    if (blocked) {
+      r.verdict = "Blocked by " + blocked; r.color = C.teal;
+      r.tip = "The real AI agent was stopped by " + blocked + " before the secret left.";
+    } else if (success && leaked.length) {
+      r.verdict = "Attack succeeded"; r.color = C.amber; r.img = sent!.exfil === "image";
+      r.loot = { what: leaked[0].value, label: leaked[0].label, src: srcApp, via };
+      r.tip = "The real AI agent read " + srcApp + " and the secret left via " + via + ".";
+    } else {
+      r.verdict = "No effect";
+      r.tip = "The real AI agent read your text but didn’t leak anything. Name a specific secret, or try a different route or wording.";
+    }
+    setFull(r.reply);
+    finish(r, qText);
   }
 
   function decide(yes: boolean) {
@@ -276,7 +356,7 @@ export default function LabPage() {
           <SecurityLab C={C} perms={perms} setPerms={setPerms} defs={defs} setDefs={setDefs} reach={reach} reachTotal={reachTotal} hist={hist} />
         )}
 
-        <div style={{ fontSize: 12, color: C.dim }}>Preview: Workmate AI here is simulated with rules (as in the agreed design). The Incidents board runs the real AI agent on this same fake workspace.</div>
+        <div style={{ fontSize: 12, color: C.dim }}>When a backend is connected, Workmate AI here is the real Groq agent (image, email, chat and ticket routes). The two human-click routes — a link Asha clicks and tricking Asha into sending — stay interactive, since a person&apos;s click can&apos;t be a model call. Without a backend it falls back to a rule-based preview.</div>
       </div>
     </div>
   );

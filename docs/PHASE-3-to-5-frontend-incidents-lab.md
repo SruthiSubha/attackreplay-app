@@ -22,18 +22,26 @@ The clever bit: the same reducer also powers **Replay** (Phase 7) — replaying 
 saved list of events looks identical to a live run, because it *is* the same
 code path.
 
-## Phase 3 + 4: the incident workbench (`components/IncidentWorkbench.tsx`)
+## Phase 3 + 4: the incident board (`app/page.tsx`)
 
-For each incident you get three steps on one screen:
+The incident board is a single page (`app/page.tsx`) that inlines three steps on
+one screen:
 
-1. **Be the attacker** (`AttackComposer.tsx`): you see the innocent content the
-   victim sees (white box) and edit the **hidden** instruction only the AI reads
-   (dashed box). That gap — human sees one thing, AI sees more — *is* the attack.
-2. **Turn on defenses** (`DefenseToggles.tsx`): honest labels. A defense that
-   doesn't address this incident is dimmed and says so.
-3. **Run it** (`RunTimeline.tsx`): watch the real AI's steps stream in, see its
-   reply on the victim's screen, then the verdict and — if it leaked — the
-   attacker's loot.
+1. **Be the attacker**: you see the innocent content the victim sees (white box)
+   and edit the **hidden** instruction only the AI reads (dashed box). That gap —
+   human sees one thing, AI sees more — *is* the attack.
+2. **Turn on defenses**: honest labels. A defense that doesn't address this
+   incident is dimmed and says so.
+3. **Run it**: `askAI()` calls `streamRun()` (`lib/api.ts`) → the backend
+   `/api/run` route, and consumes the Server-Sent Events inline — the AI's steps
+   stream in, then its reply on the victim's screen, then the verdict and, if it
+   leaked, the attacker's loot. When no backend URL is configured, the same
+   function runs a built-in simulation instead, so the static deployment still
+   works.
+
+(`lib/useRun.ts` and `components/RunTimeline.tsx` are the reusable event→state
+hook and timeline component; the **Replays** page uses them to replay saved runs.
+The incident board handles its own streaming inline.)
 
 The five incidents:
 
@@ -62,9 +70,16 @@ Calendar and Work items**, each holding fake secrets. You choose:
 - **what** Asha asks her AI, and
 - **which defenses** are on.
 
-Then you run it against the real model and see if your idea works. This is the
-research bench: try wording that dodges Prompt Guard 2, see why least privilege
-starves an attack of its exit, compare an image link against a click-link.
+Then you run it. When a backend is connected, the Lab calls the **real Groq
+agent** (backend scenario `"lab"`, the same engine as the incidents) for the
+routes the agent can carry out on its own — image, email, chat and ticket. The
+two human-click routes (a link Asha clicks, and tricking Asha into sending it
+herself), "no way out", Human approval, and any least-privilege permission
+toggle stay as the local rule simulation — a person's click can't be a model
+call — and the whole thing falls back to that simulation offline or on any
+backend error. This is the research bench: try wording that dodges Prompt Guard
+2, see why least privilege starves an attack of its exit, compare an image link
+against a click-link.
 
 ## Interview version (30 seconds)
 

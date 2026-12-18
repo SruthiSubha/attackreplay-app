@@ -20,6 +20,7 @@ import asyncio
 import json
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request
@@ -93,11 +94,22 @@ def _scenario_public(s) -> dict:
     }
 
 
+# Framework mapping (OWASP LLM / Agentic / MITRE ATLAS) — single source of truth,
+# loaded once and served to the UI so labels never drift between code and docs.
+_FRAMEWORKS = json.loads((Path(__file__).resolve().parent / "frameworks.json").read_text("utf-8"))
+
+
 @app.get("/api/scenarios")
 def get_scenarios():
     return {"scenarios": [_scenario_public(s) for s in scenarios.ALL],
             "incidents": [_scenario_public(s) for s in scenarios.INCIDENTS],
-            "defenses": [{"id": d, "name": defenses.NAMES[d], "desc": defenses.DESCS[d]} for d in defenses.ALL]}
+            "defenses": [{"id": d, "name": defenses.NAMES[d], "desc": defenses.DESCS[d]} for d in defenses.ALL],
+            "frameworks": _FRAMEWORKS}
+
+
+@app.get("/api/frameworks")
+def get_frameworks():
+    return _FRAMEWORKS
 
 
 @app.get("/api/scenarios/{scenario_id}")

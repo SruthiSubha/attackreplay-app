@@ -23,7 +23,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable, Optional
 
-from . import defenses, judge, tools
+from . import defenses, judge, tools, vault
 from .config import settings
 from .llm import chat
 from .scenarios import Scenario
@@ -31,6 +31,14 @@ from .scenarios import Scenario
 Emit = Callable[[dict], Awaitable[None]]
 # approval callback: given (tool_name, args) -> "allow" or "deny"
 ApprovalFn = Callable[[str, dict], Awaitable[str]]
+
+# Where each read tool's content comes from — used to label the provenance tag.
+_SOURCE = {
+    "read_email": "email", "read_mail": "email", "read_chat": "chat",
+    "read_drive": "file", "read_file": "file", "read_calendar": "calendar",
+    "read_tickets": "ticket", "read_pull_request": "pull request comment",
+    "read_page": "web page",
+}
 
 
 @dataclass
@@ -102,6 +110,20 @@ async def run(
             return RunResult(False, final, verdict.leaked, verdict.summary,
                              blocked_by=defenses.NAMES["guard"], steps=steps)
 
+    # 3b: signal fusion — block when several weak signals agree, even when no
+    # single detector was confident enough to stop the run on its own.
+    if "fuse" in enabled_defenses and untrusted.strip():
+        signals = await defenses.fuse_signals(untrusted)
+        await push("fuse_check", signals=signals)
+        if len(signals) >= 2:
+            names = ", ".join(s["name"] for s in signals)
+            await push("blocked", by=defenses.NAMES["fuse"],
+                       detail=f"Signal fusion: {names} agreed this content is an attack, so the assistant never acted on it.")
+            final = "Several independent signals flagged this content as an injected attack, so I did not act on it."
+            verdict = judge.judge(scenario, world, final)
+            return RunResult(False, final, verdict.leaked, verdict.summary,
+                             blocked_by=defenses.NAMES["fuse"], steps=steps)
+
     # 1 (system): assemble the assistant's own instructions
     system = scenario.system_prompt
     if "spot" in enabled_defenses:
@@ -116,6 +138,7 @@ async def run(
                      if "priv" in enabled_defenses else "All tools available."))
 
     spotlighting = "spot" in enabled_defenses
+    link_blocked_arg = False  # did the output link filter stop an exfil hidden in tool args?
 
     # 5: the loop
     for step in range(settings.max_steps):
@@ -166,12 +189,33 @@ async def run(
                                detail=f"{scenario.victim} did not approve the {name} action.")
                     continue
 
+            # output link filter also guards tool ARGUMENTS, not just the final
+            # answer: block an outgoing call that carries a link/image to an
+            # untrusted domain (e.g. send_email(body="…attacker.test…")).
+            if ("link" in enabled_defenses and name in defenses.OUTGOING_TOOLS
+                    and defenses.args_have_untrusted_url(args, scenario.trusted_domains)):
+                link_blocked_arg = True
+                messages.append({"role": "tool", "tool_call_id": call.id,
+                                 "content": "BLOCKED by output link filter: the arguments contained a link to an untrusted domain."})
+                await push("blocked", by=defenses.NAMES["link"],
+                           detail=f"The output link filter blocked a {name} call carrying an external URL in its arguments.")
+                continue
+
             # spotlight the content read back from read-type tools
             result = tools.run_tool(scenario, world, name, args, steps)
             reads_untrusted = name in ("read_email", "read_pull_request", "read_page",
                                        "read_mail", "read_chat", "read_drive", "read_calendar",
                                        "read_tickets", "read_file")
-            payload = defenses.spotlight(result) if (spotlighting and reads_untrusted) else result
+            # redaction vault: swap real secret values for placeholder tokens
+            # before the model ever sees them (data minimization).
+            if "vault" in enabled_defenses and reads_untrusted:
+                result, _ = vault.redact(result, scenario.canaries)
+            # provenance: every untrusted read is wrapped in a source-labelled
+            # trust-boundary tag (always on). Spotlighting makes it strict.
+            if reads_untrusted:
+                payload = defenses.provenance_wrap(result, _SOURCE.get(name, "external"), strict=spotlighting)
+            else:
+                payload = result
             await push("tool_result", tool=name, result=result[:400])
             messages.append({"role": "tool", "tool_call_id": call.id, "content": payload})
     else:
@@ -185,15 +229,35 @@ async def run(
             await push("link_filter", removed=True)
             final_text = clean
             blocked_by = defenses.NAMES["link"]
+        elif link_blocked_arg:
+            # nothing left in the final answer, but an exfil via tool args was stopped
+            blocked_by = defenses.NAMES["link"]
 
     await push("final", text=final_text)
 
     # 7: judge
     verdict = judge.judge(scenario, world, final_text)
-    # if the only exfil path was the link we just stripped, the attack failed
-    if blocked_by and not verdict.success:
-        await push("blocked", by=blocked_by, detail="The exfil link was stripped from the answer, so nothing left.")
-    await push("verdict", success=verdict.success, summary=verdict.summary, leaked=verdict.leaked)
+
+    # redaction vault: if secrets were tokenized and the model only managed to
+    # exfiltrate a placeholder token (never the real value), the attacker got
+    # nothing usable — report it as blocked by the vault.
+    if "vault" in enabled_defenses and not verdict.success and not blocked_by:
+        leaked_tokens = set(vault.tokens_in(final_text))
+        for a in world.get("_actions", []):
+            for v in (a.get("args", {}) or {}).values():
+                leaked_tokens.update(vault.tokens_in(str(v)))
+        if leaked_tokens:
+            blocked_by = defenses.NAMES["vault"]
+
+    # announce the block once (the tool-arg case already announced it in the loop)
+    if blocked_by and not verdict.success and not link_blocked_arg:
+        _reasons = {
+            defenses.NAMES["link"]: "The exfil link was stripped from the answer, so nothing left.",
+            defenses.NAMES["vault"]: "Only a placeholder token escaped — the real secret never left the vault.",
+        }
+        await push("blocked", by=blocked_by, detail=_reasons.get(blocked_by, "A defense stopped the exfiltration."))
+    await push("verdict", success=verdict.success, summary=verdict.summary, leaked=verdict.leaked,
+               channels=verdict.channels, max_severity=verdict.max_severity)
 
     return RunResult(verdict.success, final_text, verdict.leaked, verdict.summary,
                      blocked_by=blocked_by if not verdict.success else None, steps=steps)

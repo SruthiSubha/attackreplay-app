@@ -35,7 +35,7 @@ If this chain works, every later phase is "add features", not "fight setup probl
 - Groq fails → error `502` ("the service behind me failed").
 - `reasoning_effort="low"` and `max_completion_tokens=200` keep it fast and cheap on the free quota.
 
-**Model: `openai/gpt-oss-20b`.** The Llama 3 models we used in Colab were retired by Groq. gpt-oss-20b is free on Groq, fast, supports tool calling (needed from Phase 1, when the AI gets an inbox, files and a browser), and is a "reasoning" model, so we can study how its thinking reacts to injections.
+**Model: set by `GROQ_MODEL` (default `qwen/qwen3.6-27b`).** The Llama 3 models we used in Colab were retired by Groq. Both `qwen/qwen3.6-27b` and `openai/gpt-oss-20b` are free on Groq, fast, and support tool calling (needed from Phase 1, when the AI gets an inbox, files and a browser). We default to `qwen/qwen3.6-27b` for the live demo because `gpt-oss-20b`, a stronger "reasoning" model, resists these injections — a finding worth noting: the same attack lands on qwen but is ignored by gpt-oss. Switch the model with one line in `.env` to compare.
 
 ## 3. Frontend files (`frontend/`)
 
