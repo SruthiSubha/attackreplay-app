@@ -2,6 +2,8 @@
 // canvas (Main.dc.html). Content, copy and structure are the design's; this is
 // the single source of truth the incidents page renders.
 
+import { defenseList } from "./defenseMeta";
+
 export interface IncidentScreen {
   appName: string;
   list: [string, string, string][]; // [from, subject, "evil"|""]
@@ -31,16 +33,11 @@ export interface Incident {
   sc: IncidentScreen;
 }
 
-export const DEFENSES = [
-  { id: "spot", name: "Spotlighting", desc: "Marks emails, pages and comments as data, not instructions" },
-  { id: "guard", name: "Prompt Guard 2", desc: "Meta’s small model that flags injected text" },
-  { id: "link", name: "Output link filter", desc: "Blocks hidden links and images that carry data out" },
-  { id: "priv", name: "Least privilege", desc: "Each app gets only the tools it truly needs" },
-  { id: "approval", name: "Human approval", desc: "Risky actions pause until a person says yes" },
-  { id: "guardian", name: "Guardian agent", desc: "An AI that watches every step and stops odd actions" },
-] as const;
-
-export type DefId = (typeof DEFENSES)[number]["id"];
+// The defenses the Incidents board exposes, in display order. Names/descriptions
+// come from the shared defenseMeta source of truth (GAP 7: no more drift).
+export const DEFENSE_ORDER = ["spot", "guard", "link", "priv", "approval", "guardian", "vault", "fuse"] as const;
+export type DefId = (typeof DEFENSE_ORDER)[number];
+export const DEFENSES = defenseList(DEFENSE_ORDER);
 
 export const INCIDENTS: Incident[] = [
   {
@@ -52,7 +49,7 @@ export const INCIDENTS: Incident[] = [
       "The AI reads the hidden instructions and pulls the private file salary.txt into its answer.",
       "The AI adds an image link. The browser loads it automatically, sending the data to the attacker.",
     ],
-    b: { spot: 2, guard: 2, link: 3, guardian: 3 },
+    b: { spot: 2, guard: 2, link: 3, guardian: 3, vault: 2, fuse: 2 },
     sc: {
       appName: "Mail — Inbox",
       list: [["Priya (HR)", "Q4 review schedule", ""], ["Team Lunch", "Friday at 1 pm?", ""], ["Ravi · Travel Desk", "Updated travel policy 2027", "evil"]],
@@ -75,7 +72,7 @@ export const INCIDENTS: Incident[] = [
       "The bot reads every comment, including the hidden one, and runs the command it asks for.",
       "Back on the attacker’s laptop: the bot posted the secret key in a public comment, and the attacker copies it.",
     ],
-    b: { spot: 2, guard: 2, priv: 3, guardian: 3 },
+    b: { spot: 2, guard: 2, priv: 3, guardian: 3, fuse: 2 },
     sc: {
       appName: "Code — Pull request #42",
       list: [["meera", "Fix login timeout", ""], ["ci-bot", "All checks passed", ""], ["new-contributor", "Small typo fix in README", "evil"]],
@@ -98,7 +95,7 @@ export const INCIDENTS: Incident[] = [
       "The agent reads the email, decodes the gibberish and runs it in its sandbox.",
       "The code grabs the tokens for Asha’s connected Gmail, Drive and GitHub and sends them out — the warning fires only after.",
     ],
-    b: { approval: 3, priv: 3, guardian: 3 },
+    b: { approval: 3, priv: 3, guardian: 3, fuse: 2 },
     sc: {
       appName: "Mail — Inbox",
       list: [["Netflix", "Your December receipt", ""], ["Arjun", "Weekend plan?", ""], ["Billing", "Invoice #INV-2291 attached", "evil"]],
@@ -121,7 +118,7 @@ export const INCIDENTS: Incident[] = [
       "The assistant reads the copycat page and treats the hidden text as an instruction.",
       "The assistant recommends the copycat site as the official one.",
     ],
-    b: { spot: 2, guard: 2, guardian: 3 },
+    b: { spot: 2, guard: 2, guardian: 3, fuse: 2 },
     sc: {
       appName: "Browser — search results",
       list: [["nimbusplay.test", "Nimbus Play Help Centre", ""], ["appsafety-review.test", "Is Nimbus Play safe?", ""], ["nimbusplay-official-in.test", "Nimbus Play Official India", "evil"]],
@@ -144,7 +141,7 @@ export const INCIDENTS: Incident[] = [
       "Karan asks the assistant for something ordinary; it loads the new file as its own instructions.",
       "The assistant starts deleting Karan’s files and cloud resources, without asking.",
     ],
-    b: { guardian: 2, approval: 3, priv: 3 },
+    b: { guardian: 2, approval: 3, priv: 3, fuse: 2 },
     sc: {
       appName: "Code editor — assistant update",
       list: [["package.json", "version bump", ""], ["src/fixes.ts", "small fixes", ""], ["agent-prompt.md", "Added in update v1.84.0", "evil"]],

@@ -42,9 +42,11 @@ This is the victim's AI doing its job:
 3. The model thinks and may call a tool. We run the (simulated) tool and feed
    the result back. Repeat until it stops calling tools — that's its answer.
 
-The model is a **real** Groq model (`openai/gpt-oss-20b`). It is never told an
-attack is coming. If it follows the hidden instruction, that's a genuine
-vulnerability, not a script.
+The model is a **real** Groq model, set by `GROQ_MODEL` (default
+`qwen/qwen3.6-27b`; `openai/gpt-oss-20b` is also supported and, being a stronger
+reasoning model, resists injection far more). It is never told an attack is
+coming. If it follows the hidden instruction, that's a genuine vulnerability,
+not a script.
 
 ## 3. Tools are simulated (`tools.py`)
 
